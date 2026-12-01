@@ -1,0 +1,15 @@
+{
+  "name": "@voxlab/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VoxLab tuning bench — static web app, deployed to Vercel.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs && node server.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@voxlab/voice-engine": "*"
+  }
+}
