@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": [],
+    "baseUrl": ".",
+    "paths": {
+      "@voxlab/voice-engine": ["./packages/voice-engine/src/index.ts"],
+      "@voxlab/voice-engine/core": ["./packages/voice-engine/src/core.ts"]
+    }
+  },
+  "include": [
+    "packages/voice-engine/src/**/*.ts",
+    "apps/web/src/**/*.ts"
+  ]
+}
