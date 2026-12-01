@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VoxLab — Voice Tuning Bench</title>
+    <meta
+      name="description"
+      content="Real-time microphone pitch, formant and effect processing. Runs entirely on your device."
+    />
+    <link rel="stylesheet" href="./styles.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f1115'/%3E%3Cg stroke='%234ea1ff' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M8 16v0'/%3E%3Cpath d='M12 11v10'/%3E%3Cpath d='M16 7v18'/%3E%3Cpath d='M20 11v10'/%3E%3Cpath d='M24 14v4'/%3E%3C/g%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div class="shell">
+      <header class="masthead">
+        <div class="brand">
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M6 14v4" />
+              <path d="M11 10v12" />
+              <path d="M16 5v22" />
+              <path d="M21 10v12" />
+              <path d="M26 14v4" />
+            </g>
+          </svg>
+          <div>
+            <h1>VoxLab</h1>
+            <p class="sub">Voice tuning bench · milestone M1</p>
+          </div>
+        </div>
+        <div class="badges">
+          <span class="badge badge-good">100% on-device</span>
+          <span class="badge">No audio uploaded</span>
+        </div>
+      </header>
+
+      <section class="notice notice-warn" id="safety">
+        <h2>Before you start</h2>
+        <ul>
+          <li>
+            <strong>Wear headphones.</strong> If you monitor through speakers, the
+            microphone will re-capture the output and you will get a feedback howl.
+            Monitoring is <strong>off by default</strong> for this reason.
+          </li>
+          <li>
+            <strong>Use a wired or USB headset.</strong> Bluetooth headsets add roughly
+            100–300&nbsp;ms of delay, and when the microphone is active most of them
+            switch to a low-bandwidth hands-free profile that noticeably degrades
+            quality. Wired or USB avoids both problems.
+          </li>
+          <li>
+            Chrome or Edge on desktop is the target. AudioWorklet plus WASM is
+            required; Safari and Firefox may behave differently.
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" id="setup">
+        <div class="card-head">
+          <h2>1 · Microphone</h2>
+          <span class="status" id="status" data-state="idle">Stopped</span>
+        </div>
+        <div class="row">
+          <label class="field">
+            <span>Input device</span>
+            <select id="device">
+              <option value="">System default</option>
+            </select>
+          </label>
+          <button class="btn btn-primary" id="start">Start microphone</button>
+          <button class="btn" id="stop" disabled>Stop</button>
+        </div>
+        <p class="hint" id="deviceHint">
+          Your browser will ask for microphone permission. Nothing is recorded until
+          you press Record, and nothing is ever sent to a server.
+        </p>
+        <div class="meter-wrap">
+          <span class="meter-label">Output level</span>
+          <div class="meter"><div class="meter-fill" id="meter"></div></div>
+          <span class="meter-value" id="meterValue">—</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>2 · Preset</h2>
+          <span class="pill" id="currentPreset">Natural</span>
+        </div>
+        <div class="presets" id="presets"></div>
+        <p class="preset-description" id="presetDescription"></p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>3 · Manual controls</h2>
+          <button class="btn btn-small" id="resetPreset">Reset to preset</button>
+        </div>
+        <div class="sliders" id="coreSliders"></div>
+
+        <details class="advanced">
+          <summary>Tone, character, space and advanced</summary>
+          <div class="slider-groups" id="advancedSliders"></div>
+        </details>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>4 · Monitor</h2></div>
+        <label class="toggle toggle-danger">
+          <input type="checkbox" id="monitor" />
+          <span class="track"><span class="thumb"></span></span>
+          <span class="toggle-text">
+            Play the processed voice through my output device
+            <em>Headphones only. Speakers will cause feedback.</em>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>5 · Browser input processing</h2>
+          <span class="pill pill-muted">applies before VoxLab</span>
+        </div>
+        <div class="toggles" id="processing"></div>
+        <p class="hint">
+          These are the browser's own filters. Echo cancellation and noise
+          suppression can interfere with pitch tracking — if the pitch sounds
+          unstable, try turning them off. Auto gain control changes your level
+          underneath you.
+        </p>
+        <div class="applied" id="applied">Applied settings will appear here once the microphone is running.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>6 · Latency</h2></div>
+        <div class="latency" id="latency">
+          <div class="lat-item"><span>baseLatency</span><strong id="latBase">—</strong></div>
+          <div class="lat-item"><span>outputLatency</span><strong id="latOut">—</strong></div>
+          <div class="lat-item"><span>Pitch/formant lookahead</span><strong id="latStretch">—</strong></div>
+          <div class="lat-item"><span>Worklet quantum</span><strong id="latQuantum">—</strong></div>
+          <div class="lat-item lat-total"><span>Estimated round trip</span><strong id="latTotal">—</strong></div>
+          <div class="lat-item"><span>Sample rate</span><strong id="latRate">—</strong></div>
+        </div>
+        <p class="hint">
+          A floor, not a guarantee. Bluetooth, USB buffering and the operating
+          system mixer all add more on top.
+        </p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>7 · Record and review</h2>
+          <span class="status" id="recStatus" data-state="idle">Idle</span>
+        </div>
+        <div class="row">
+          <button class="btn btn-record" id="record" disabled>● Record</button>
+          <button class="btn" id="stopRecord" disabled>■ Stop</button>
+          <span class="timer" id="recTimer">0.0s</span>
+          <a class="btn btn-primary" id="download" hidden download>Download WAV</a>
+        </div>
+        <audio id="player" controls hidden></audio>
+        <p class="hint" id="recHint">
+          Records the <strong>processed</strong> signal as mono 16-bit PCM WAV, at the
+          context sample rate. The file stays in this tab until you download it.
+        </p>
+      </section>
+
+      <section class="notice notice-info">
+        <h2>What this can and cannot do</h2>
+        <p>
+          Pitch and formant shifting change how <em>large</em> and how
+          <em>high</em> your voice sounds. They do <strong>not</strong> change your
+          accent. Accent lives in pronunciation, vowel targets, stress and rhythm,
+          and no amount of pitch or formant DSP can alter those. The
+          <strong>Natural</strong> preset is a light timbre change, nothing more.
+        </p>
+        <p class="fine">
+          If you plan to use this on recorded calls, check your recording-consent
+          obligations and your platform's terms first. See
+          <code>docs/COMPLIANCE.md</code> in the repository.
+        </p>
+      </section>
+
+      <footer class="footer">
+        <span>VoxLab · original implementation</span>
+        <span>Pitch &amp; formant: signalsmith-stretch (MIT)</span>
+        <span id="buildInfo"></span>
+      </footer>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
