@@ -1,0 +1,24 @@
+{
+  "$comment": "Shape of the M2 runtime allowlist. Copy to allowlist.local.json and fill in real hostnames. Empty by default: the extension must do nothing until the user opts a host in. Catch-all patterns are rejected by scripts/guard-allowlist.mjs.",
+  "schemaVersion": 1,
+  "enabled": false,
+  "hosts": [],
+  "examplesNotActive": [
+    {
+      "host": "dialer.example.com",
+      "label": "ViciDial",
+      "note": "Replace with the real hostname. Exact host only, no wildcards."
+    },
+    {
+      "host": "web.whatsapp.com",
+      "label": "WhatsApp Web",
+      "note": "Audio-only patch. No message access, no automation."
+    }
+  ],
+  "rules": {
+    "matchType": "exact-host",
+    "allowWildcards": false,
+    "requireUserOptInPerHost": true,
+    "audioOnly": true
+  }
+}
