@@ -1,0 +1,242 @@
+{
+  "$schema": "./presets.schema.json",
+  "schemaVersion": 1,
+  "note": "Single source of truth for every preset and parameter. The web app and the Chrome extension both read this file; neither may define its own preset values.",
+  "engine": {
+    "formantCompensation": true,
+    "tonalityHz": 8000,
+    "blockMs": 90,
+    "limiter": {
+      "thresholdDb": -6,
+      "kneeDb": 6,
+      "ratio": 12,
+      "attackSeconds": 0.003,
+      "releaseSeconds": 0.12
+    }
+  },
+  "params": {
+    "pitch": {
+      "label": "Pitch",
+      "unit": "st",
+      "min": -12,
+      "max": 12,
+      "step": 0.5,
+      "default": 0,
+      "group": "core",
+      "help": "Pitch shift in semitones. Formants are compensated, so this changes pitch without resizing the vocal tract."
+    },
+    "formant": {
+      "label": "Formant",
+      "unit": "st",
+      "min": -8,
+      "max": 8,
+      "step": 0.5,
+      "default": 0,
+      "group": "core",
+      "help": "Shifts the spectral envelope (perceived vocal-tract size). Negative = larger/darker, positive = smaller/brighter. This changes timbre, NOT accent."
+    },
+    "amount": {
+      "label": "Effect amount",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 1,
+      "group": "core",
+      "help": "Blend between your dry microphone (0) and the fully processed signal (1). Mid values mix both, which sounds like doubling."
+    },
+    "warmth": {
+      "label": "Warmth",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "tone",
+      "help": "Low-shelf boost plus gentle high-frequency roll-off."
+    },
+    "ringMix": {
+      "label": "Ring mod mix",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "character",
+      "help": "Multiplies the signal by a sine oscillator. Produces metallic, inharmonic tones."
+    },
+    "ringFreq": {
+      "label": "Ring mod frequency",
+      "unit": "Hz",
+      "min": 20,
+      "max": 600,
+      "step": 1,
+      "default": 90,
+      "group": "character"
+    },
+    "crush": {
+      "label": "Bit crush",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "character",
+      "help": "Reduces bit depth and sample rate. Adds digital grit."
+    },
+    "drive": {
+      "label": "Drive",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "character",
+      "help": "Soft-clip saturation."
+    },
+    "vibratoRate": {
+      "label": "Wobble rate",
+      "unit": "Hz",
+      "min": 0.1,
+      "max": 12,
+      "step": 0.1,
+      "default": 5,
+      "group": "character"
+    },
+    "vibratoDepth": {
+      "label": "Wobble depth",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "character",
+      "help": "Modulates a short delay line to produce pitch wobble."
+    },
+    "echoMix": {
+      "label": "Echo mix",
+      "unit": "%",
+      "min": 0,
+      "max": 1,
+      "step": 0.01,
+      "default": 0,
+      "group": "space"
+    },
+    "echoTime": {
+      "label": "Echo time",
+      "unit": "ms",
+      "min": 30,
+      "max": 600,
+      "step": 5,
+      "default": 220,
+      "group": "space"
+    },
+    "echoFeedback": {
+      "label": "Echo repeats",
+      "unit": "%",
+      "min": 0,
+      "max": 0.85,
+      "step": 0.01,
+      "default": 0.35,
+      "group": "space",
+      "help": "Capped below 1.0 so the feedback loop can never run away."
+    },
+    "formantBaseHz": {
+      "label": "Formant tracking",
+      "unit": "Hz",
+      "min": 0,
+      "max": 400,
+      "step": 10,
+      "default": 0,
+      "group": "advanced",
+      "help": "Rough fundamental used for formant analysis. 0 = automatic pitch tracking. Try 100 for a low voice, 200-300 for a higher voice if formants sound unstable."
+    },
+    "outputGain": {
+      "label": "Output level",
+      "unit": "x",
+      "min": 0,
+      "max": 2,
+      "step": 0.01,
+      "default": 1,
+      "group": "advanced"
+    }
+  },
+  "presets": [
+    {
+      "id": "clean",
+      "name": "Clean",
+      "tagline": "Bypass — your unprocessed microphone",
+      "description": "No pitch, formant or character processing. Use this as the A/B reference.",
+      "values": { "amount": 0 }
+    },
+    {
+      "id": "natural",
+      "name": "Natural",
+      "tagline": "Light formant shift",
+      "description": "A small downward formant shift with a touch of warmth. Changes vocal timbre only. It does NOT soften or change an accent — accent lives in pronunciation, stress and rhythm, which DSP cannot alter.",
+      "values": { "pitch": 0, "formant": -1, "amount": 0.6, "warmth": 0.15 }
+    },
+    {
+      "id": "deeper",
+      "name": "Deeper",
+      "tagline": "Lower pitch, slightly larger voice",
+      "description": "Down four semitones with a matching formant drop so the result stays believable.",
+      "values": { "pitch": -4, "formant": -2, "amount": 1, "warmth": 0.2 }
+    },
+    {
+      "id": "higher",
+      "name": "Higher",
+      "tagline": "Brighter, smaller voice",
+      "description": "Up five semitones with an upward formant shift.",
+      "values": { "pitch": 5, "formant": 2.5, "amount": 1, "warmth": 0 }
+    },
+    {
+      "id": "deep-warm",
+      "name": "Deep + Warm",
+      "tagline": "Low and chesty",
+      "description": "Deep pitch and formant shift plus low-shelf warmth and a gentle top-end roll-off.",
+      "values": { "pitch": -5, "formant": -3.5, "amount": 1, "warmth": 0.55 }
+    },
+    {
+      "id": "robot",
+      "name": "Robot",
+      "tagline": "Metallic and quantised",
+      "description": "Ring modulation, bit crushing and saturation over a slightly lowered pitch.",
+      "values": {
+        "pitch": -2,
+        "amount": 1,
+        "ringMix": 0.7,
+        "ringFreq": 90,
+        "crush": 0.55,
+        "drive": 0.35
+      }
+    },
+    {
+      "id": "echo",
+      "name": "Echo",
+      "tagline": "Repeating space",
+      "description": "Clean voice into a feedback delay. Pitch and formant stay neutral.",
+      "values": {
+        "amount": 1,
+        "echoMix": 0.45,
+        "echoTime": 220,
+        "echoFeedback": 0.4
+      }
+    },
+    {
+      "id": "alien",
+      "name": "Alien",
+      "tagline": "High, wobbling, inharmonic",
+      "description": "Large upward pitch and formant shift with fast wobble and a hint of ring modulation.",
+      "values": {
+        "pitch": 7,
+        "formant": 4,
+        "amount": 1,
+        "vibratoRate": 6.5,
+        "vibratoDepth": 0.5,
+        "ringMix": 0.25,
+        "ringFreq": 220
+      }
+    }
+  ]
+}
