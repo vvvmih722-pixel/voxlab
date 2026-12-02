@@ -223,14 +223,85 @@ The served bundle contains `measureLoopback`, `setLatencyMode`,
 `stretchBypass` and `MessageChannel`; the served HTML contains `latencyMode`,
 `loopbackResult` and `stretchState`. The step-3 latency work is live.
 
+A fresh build of current HEAD was compared byte-for-byte against the served
+`/app.js`: both 130,662 bytes, **exactly 2 bytes differ**, and those 2 bytes are
+the build-clock minutes in the embedded stamp (`15:31Z` locally vs `15:27Z` on
+the deployment). The deployed app is therefore functionally identical to HEAD;
+the commits after the deployed SHA change only documentation and remove the
+now-unused upload script.
+
 `scripts/vercel-build.mjs` has been **deleted**. The BOM workaround described
 above is historical and no longer applies to any deployment.
 
-## Remaining
+## Auto-deploy on push — NOT yet active
 
-- **Auto-deploy on push** is verified separately below; the project's
-  `gitProviderOptions.createDeployments` was `disabled` when first read, so
-  push-triggered builds needed confirming rather than assuming.
-- **Actions read** is still absent from the token. CI results are read from
-  `ci-status.json`, which the workflow commits with Contents write. Adding
-  Actions: Read-only would allow reading run logs directly.
+Tested, not assumed. After pushing `56b591c`, no new Vercel deployment appeared;
+the newest remained `dpl_AmuPR9hFtw6EGKt35EiAuHwDsGwZ` at `4e5a788`.
+
+Cause, read from `get_project`:
+
+- the project has **no `link` object** — no Git repository is attached at the
+  project level
+- `gitProviderOptions.createDeployments` is `"disabled"`
+- `gitProviderOptions.disableRepositoryDispatchEvents` is `true`
+
+Git *deployments* work because the Vercel GitHub App already has access to the
+repository, so `create_deployment` with `git_source` clones and builds it. But
+without a project link, a push does not trigger a build.
+
+The connector cannot create that link: `update_project` exposes only name,
+framework, build/install commands, output and root directory. `create_project`
+accepts `git_repository`, but using it would create a second project rather than
+link this one.
+
+### Exact dashboard steps to enable auto-deploy
+
+1. Open https://vercel.com/alfie-e059/voxlab/settings/git
+2. Click **Connect Git Repository**
+3. Choose **GitHub** → `vvvmih722-pixel/voxlab`
+4. Confirm the production branch is `main`
+5. Save
+
+No build settings need changing — `npm ci`, `npm run build` and
+`apps/web/public` are already saved on the project.
+
+To verify afterwards: push any commit to `main` and a deployment should appear
+within seconds without anyone calling the API.
+
+## Reading CI results without Actions access
+
+The token has Contents and Workflows but not Actions, so `actions/runs` returns
+403. Rather than leave CI unobservable, the workflow publishes its own result:
+
+- the `verify` job stays `contents: read` and exports each step's outcome as a
+  job output
+- a `report` job with `contents: write` runs `if: always()`, writes
+  `ci-status.json`, and commits it with `[skip ci]` so it can never trigger
+  another run
+
+`ci-status.json` is therefore readable with Contents read alone. Recorded runs:
+
+| Run | Commit | Result | guard / typecheck / build / test |
+| --- | --- | --- | --- |
+| `46914729563` | `4e5a788` | success | all success |
+| `46915314119` | `56b591c` | success | all success |
+
+Adding **Actions: Read-only** to the token would additionally allow reading run
+logs directly; it is not required for the pass/fail result.
+
+## Browser verification against production
+
+The 26-check Playwright suite was run against the live URL, not just locally:
+**26 PASS, 0 FAIL**, zero console errors. It covers preset rendering, engine
+start, latency reporting, all 8 presets, slider/reset behaviour, processing
+toggles, honest device-mismatch reporting, monitor, and a valid recorded WAV
+(RIFF/PCM, 44.1 kHz mono 16-bit, ~1.86 s, real signal).
+
+## Credential handling
+
+The GitHub token was staged outside the workspace (`/tmp`, mode 600) so it is
+never captured in workspace snapshots. It was never printed, never written into
+the repo, and never stored in `.git/config`; the remote URL is the plain HTTPS
+form and credentials were supplied per command through an inline credential
+helper. It is shredded once the backfill is finished, and should be revoked in
+GitHub because it was shared in chat.
