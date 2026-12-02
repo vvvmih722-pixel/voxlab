@@ -110,10 +110,87 @@ total 132.9 ms @ 44.1 kHz`; all 8 presets select; slider → `Custom` and reset
 restores; WAV `RIFF/WAVE`, PCM 1, mono 16-bit 44.1 kHz, ~1.85 s, peak
 30311/32767; player bound to a `blob:` URL.
 
+## GitHub backfill — prepared, awaiting token
+
+Repo: `https://github.com/vvvmih722-pixel/voxlab`
+
+`GH_TOKEN` is **not present** in the environment, so nothing has been pushed.
+The repo returns 404 unauthenticated (private or not yet created).
+
+### Token permissions required — four, not three
+
+| Permission | Level | Why |
+| --- | --- | --- |
+| Contents | Read & write | Push commits; create tags and Releases |
+| Workflows | Read & write | Pushing `.github/workflows/ci.yml` is refused without it |
+| **Actions** | **Read-only** | Read workflow runs and logs to report CI results |
+| Metadata | Read-only | Mandatory, auto-added |
+
+Verified against GitHub docs: `rest/repos/contents` (Contents write + Workflows
+write for `.github/workflows`), `rest/actions/workflow-runs` (Actions read to
+list runs). Scope to this one repo, 30-day expiry, delivered via the secrets
+panel — never pasted into chat.
+
+### Local state
+
+- **19 commits**, small and clearly messaged, on branch **`main`**.
+- 38 tracked files, ~232 KB. Working tree clean.
+- Excluded and verified: `node_modules`, `dist/`, `apps/web/public/app.js`,
+  sourcemaps, generated `apps/web/public/worklets/`, `.env*`, `*.wav`.
+- Secret scan across all tracked files **and the full commit history**: zero
+  token-shaped strings.
+- Backup bundle at `/home/user/voxlab-backfill.bundle` — `git bundle verify`
+  reports a complete history.
+
+### Branch fix
+
+The local branch was initially `master`, but `ci.yml` triggers on `main`.
+Pushing `master` would have meant **CI never ran**. Renamed to `main` before
+any push.
+
+### CI dry run — passed
+
+Cloned the repo fresh into a separate directory and ran every CI step exactly
+as the runner would:
+
+```
+git clone → 38 files, branch main
+npm ci    → added 6 packages, 0 vulnerabilities
+guard     → Allowlist guard passed
+typecheck → clean
+build     → Engine built + Web built (app.js + 2 worklets)
+test      → 26/26 pass
+artifact  → apps/web/public/ contains app.js, index.html, styles.css, worklets/
+```
+
+This proves nothing required is gitignored and the lockfile is consistent.
+
+## Connecting the repo to Vercel — manual step
+
+The Vercel connector **cannot** attach a Git repo to an existing project.
+`create_project` accepts `git_repository`, but no tool updates it afterwards.
+
+Dashboard clicks:
+
+1. https://vercel.com/alfie-e059/voxlab/settings/git
+2. **Connect Git Repository** → select `vvvmih722-pixel/voxlab`
+3. Confirm production branch `main`
+
+After that, switch the project to the normal build path and delete the
+workaround:
+
+```
+install: npm ci
+build:   npm run build
+output:  apps/web/public
+```
+
+Then remove `scripts/vercel-build.mjs` and the BOM note above.
+
 ## Not done
 
-- **No GitHub remote.** No repo URL was supplied and no token is present in the
-  environment, so nothing has been committed or pushed. The tree in this
-  workspace is the source of truth. CI (`.github/workflows/ci.yml`) is written
-  but has never run.
-- **Deployment Protection** still on — needs the dashboard toggle above.
+- **Push** — blocked on `GH_TOKEN`.
+- **Vercel Git connection** — needs the dashboard step above.
+- **Live site still serves the pre-latency build.** The bypass, low-latency
+  mode and click test are in the repo and on the sandbox preview, but the
+  Vercel deployment predates them. It will update on the first Git deploy.
