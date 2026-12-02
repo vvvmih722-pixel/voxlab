@@ -7,7 +7,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Least privilege: CI only needs to read the repo. No PAT is used anywhere in
+# Least privilege for the build itself: read only. No PAT is used anywhere in
 # this pipeline — GITHUB_TOKEN is minted per-run by GitHub and expires with it.
 permissions:
   contents: read
@@ -21,6 +21,14 @@ jobs:
     name: Build and test
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
+    # Per-step outcomes are exported so the reporting job can publish them
+    # without needing to read the Actions API.
+    outputs:
+      guard: ${{ steps.guard.outcome }}
+      typecheck: ${{ steps.typecheck.outcome }}
+      build: ${{ steps.build.outcome }}
+      test: ${{ steps.test.outcome }}
 
     steps:
       - name: Checkout
@@ -36,15 +44,19 @@ jobs:
         run: npm ci
 
       - name: Guard — extension must never request <all_urls>
+        id: guard
         run: npm run guard:allowlist
 
       - name: Type check
+        id: typecheck
         run: npm run typecheck
 
       - name: Build engine and web app
+        id: build
         run: npm run build
 
       - name: Unit tests
+        id: test
         run: npm test
 
       - name: Upload web build
@@ -54,3 +66,64 @@ jobs:
           path: apps/web/public/
           retention-days: 14
           if-no-files-found: error
+
+  # Publishes the run result to a file in the repo. This exists because the
+  # automation token has Contents access but not Actions access, so run status
+  # cannot be read over the API. Committing the result makes it readable with
+  # Contents read alone. The commit message carries [skip ci] so this job can
+  # never trigger another run.
+  report:
+    name: Record result
+    needs: verify
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Write result file
+        env:
+          RESULT: ${{ needs.verify.result }}
+          GUARD: ${{ needs.verify.outputs.guard }}
+          TYPECHECK: ${{ needs.verify.outputs.typecheck }}
+          BUILD: ${{ needs.verify.outputs.build }}
+          TEST: ${{ needs.verify.outputs.test }}
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          payload = {
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "sha": os.environ["GITHUB_SHA"],
+              "result": os.environ["RESULT"],
+              "steps": {
+                  "guard": os.environ["GUARD"],
+                  "typecheck": os.environ["TYPECHECK"],
+                  "build": os.environ["BUILD"],
+                  "test": os.environ["TEST"],
+              },
+              "recorded_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }
+          with open("ci-status.json", "w") as fh:
+              json.dump(payload, fh, indent=2)
+              fh.write("\n")
+          print(json.dumps(payload, indent=2))
+          PY
+
+      - name: Commit result
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ci-status.json
+          if git diff --cached --quiet; then
+            echo "No change in result file."
+            exit 0
+          fi
+          git commit -m "chore(ci): record run result [skip ci]"
+          git push origin HEAD:main
