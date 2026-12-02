@@ -11,6 +11,7 @@ import {
   getPreset,
   type ParamKey,
   type ParamGroup,
+  type LatencyMode,
   type InputProcessing,
   type RecordingResult,
 } from '@voxlab/voice-engine';
@@ -46,6 +47,10 @@ const ui = {
   latQuantum: $('latQuantum'),
   latTotal: $('latTotal'),
   latRate: $('latRate'),
+  latencyMode: $('latencyMode'),
+  stretchState: $('stretchState'),
+  loopback: $<HTMLButtonElement>('loopback'),
+  loopbackResult: $('loopbackResult'),
   record: $<HTMLButtonElement>('record'),
   stopRecord: $<HTMLButtonElement>('stopRecord'),
   recStatus: $('recStatus'),
@@ -376,10 +381,65 @@ async function refreshLatency(): Promise<void> {
   const report = await engine.getLatency();
   ui.latBase.textContent = ms(report.baseMs);
   ui.latOut.textContent = report.outputMs > 0 ? ms(report.outputMs) : 'not reported';
-  ui.latStretch.textContent = ms(report.stretchMs);
+  ui.latStretch.textContent = report.stretchBypassed ? '0.0 ms (bypassed)' : ms(report.stretchMs);
   ui.latQuantum.textContent = ms(report.quantumMs);
   ui.latTotal.textContent = ms(report.estimatedTotalMs);
   ui.latRate.textContent = `${(report.sampleRate / 1000).toFixed(1)} kHz`;
+
+  ui.stretchState.textContent = report.stretchBypassed
+    ? 'Bypassed — no shift'
+    : report.mode === 'low' ? 'Active — low latency' : 'Active — quality';
+  ui.stretchState.classList.toggle('pill-bypass', report.stretchBypassed);
+
+  for (const button of ui.latencyMode.querySelectorAll<HTMLButtonElement>('.seg')) {
+    button.setAttribute('aria-pressed', String(button.dataset.latencyMode === report.mode));
+  }
+}
+
+async function setLatencyMode(mode: LatencyMode): Promise<void> {
+  if (!engine) {
+    toast('Start the microphone first.', true);
+    return;
+  }
+  try {
+    await engine.setLatencyMode(mode);
+    await refreshLatency();
+    toast(
+      mode === 'low'
+        ? 'Low-latency mode: shorter lookahead, less stable formants.'
+        : 'Quality mode: full 90 ms block.',
+    );
+  } catch (error) {
+    toast(`Could not switch mode: ${(error as Error).message}`, true);
+  }
+}
+
+async function runLoopback(): Promise<void> {
+  if (!engine?.isRunning) {
+    toast('Start the microphone first.', true);
+    return;
+  }
+  ui.loopback.disabled = true;
+  ui.loopbackResult.textContent = 'Measuring… stay quiet for about 2 seconds.';
+  try {
+    const result = await engine.measureLoopback(6);
+    const stage = result.stretchBypassed
+      ? 'pitch/formant bypassed'
+      : `pitch/formant ${result.mode === 'low' ? 'low-latency' : 'quality'}`;
+    ui.loopbackResult.textContent =
+      `Measured round trip (median of ${result.detected}/${result.attempted} clicks)\n` +
+      `median   ${result.medianMs.toFixed(1)} ms\n` +
+      `range    ${result.minMs.toFixed(1)} – ${result.maxMs.toFixed(1)} ms\n` +
+      `jitter   ±${result.jitterMs.toFixed(1)} ms\n` +
+      `stage    ${stage}\n\n` +
+      `Engine processing only. Excludes your physical mic, speakers and room.`;
+    toast(`Measured ${result.medianMs.toFixed(1)} ms through the engine.`);
+  } catch (error) {
+    ui.loopbackResult.textContent = `Measurement failed: ${(error as Error).message}`;
+    toast('Click test failed — see the panel for details.', true);
+  } finally {
+    ui.loopback.disabled = !engine.isRunning;
+  }
 }
 
 /* ---------------------------------------------------------- lifecycle */
@@ -409,6 +469,7 @@ async function start(): Promise<void> {
     setStatus('Live', 'live');
     ui.stop.disabled = false;
     ui.record.disabled = false;
+    ui.loopback.disabled = false;
     ui.start.textContent = 'Restart microphone';
     ui.start.disabled = false;
     ui.deviceHint.textContent = `Running on: ${engine.getState().deviceLabel || 'system default'}`;
@@ -436,6 +497,7 @@ async function stop(): Promise<void> {
   setStatus('Stopped', 'idle');
   ui.stop.disabled = true;
   ui.record.disabled = true;
+  ui.loopback.disabled = true;
   ui.start.textContent = 'Start microphone';
   updateApplied();
 }
@@ -509,6 +571,14 @@ function wire(): void {
     applyPreset(target);
     toast(`Reset to ${getPreset(target).name}.`);
   });
+
+  for (const button of ui.latencyMode.querySelectorAll<HTMLButtonElement>('.seg')) {
+    button.addEventListener('click', () => {
+      void setLatencyMode(button.dataset.latencyMode as LatencyMode);
+    });
+  }
+
+  ui.loopback.addEventListener('click', () => void runLoopback());
 
   ui.monitor.addEventListener('change', () => {
     engine?.setMonitor(ui.monitor.checked);

@@ -144,9 +144,40 @@
           <div class="lat-item lat-total"><span>Estimated round trip</span><strong id="latTotal">—</strong></div>
           <div class="lat-item"><span>Sample rate</span><strong id="latRate">—</strong></div>
         </div>
+        <div class="lat-mode">
+          <div class="lat-mode-head">
+            <span class="slider-name">Pitch/formant mode</span>
+            <span class="pill pill-muted" id="stretchState">—</span>
+          </div>
+          <div class="segmented" id="latencyMode" role="group" aria-label="Pitch and formant latency mode">
+            <button type="button" class="seg" data-latency-mode="quality" aria-pressed="true">Quality<small>90 ms block</small></button>
+            <button type="button" class="seg" data-latency-mode="low" aria-pressed="false">Low latency<small>40 ms block</small></button>
+          </div>
+          <p class="hint">
+            Low-latency mode shortens the pitch/formant lookahead. Expect less
+            stable formants on sustained vowels and less reliable tracking on
+            very low voices. Presets with no pitch or formant shift bypass the
+            stage automatically.
+          </p>
+        </div>
+
+        <div class="lat-mode">
+          <div class="lat-mode-head">
+            <span class="slider-name">Measured round trip</span>
+            <button class="btn btn-small" id="loopback" disabled>Run click test</button>
+          </div>
+          <div class="applied" id="loopbackResult">Not measured yet. Start the microphone, then run the click test.</div>
+          <p class="hint">
+            Injects clicks into the engine and times their arrival — a real
+            measurement of the processing chain, not a sum. It does
+            <strong>not</strong> include your physical microphone, speakers or
+            room; that needs a loopback cable. Stay quiet while it runs.
+          </p>
+        </div>
+
         <p class="hint">
-          A floor, not a guarantee. Bluetooth, USB buffering and the operating
-          system mixer all add more on top.
+          The estimated figure is a floor, not a guarantee. Bluetooth, USB
+          buffering and the operating system mixer all add more on top.
         </p>
       </section>
 
