@@ -1,137 +1,143 @@
-# Accent softening — feasibility study
+# Report A — Real-time accent softening: feasibility
 
-Research deliverable A. Written before M0/M1 and does not block them.
+Research only. Verified against primary sources on 2026-12-01. Vendor latency
+figures are **vendor claims**, not independent measurements, unless stated.
 
-**Bottom line: not feasible inside this project's scope, and not attempted.**
-Real-time accent conversion is a neural speech task, not a DSP task. Nothing
-credible runs as a Chrome extension on a live microphone. The commercial products
-that do work are separate desktop installs and a procurement decision.
+## Headline
 
----
+**No permissively-licensed, production-ready, real-time accent conversion model
+exists that you can self-host in a browser.** Commercial systems exist and work,
+but they are closed, enterprise-priced, and run either on the agent's PC or in
+the vendor's cloud. Every open-source route is either too slow, copyleft, or has
+non-commercial weights.
 
-## 1. What DSP can and cannot do
-
-An accent lives in **phoneme realisation, vowel targets, consonant articulation,
-stress and rhythm**. None of those are pitch or timbre.
-
-| Technique | Can | Cannot |
-| --- | --- | --- |
-| Pitch shift | Change perceived highness/lowness | Change which sounds you produce |
-| Formant shift | Change perceived vocal-tract size ("bigger", "smaller", "warmer") | Map second-language vowel categories onto native targets |
-| EQ, compression, noise suppression | Marginal intelligibility gain | Alter articulation or stress timing |
-| Echo, robot, alien | Novelty effects | Anything accent-related |
-
-A formant shift moves **all** vowels uniformly. Accent conversion requires
-**per-phoneme** remapping. They are different operations.
-
-This is why the `Natural` preset is described in `presets.json` as a light timbre
-change that explicitly does **not** soften an accent. The UI repeats that. A unit
-test (`presets.test.mjs`) fails if that wording is removed.
+**Material change since the last report:** Tomato.ai was **acquired by Sanas on
+15 April 2026**. It is no longer an independent low-cost option.
+[1](https://www.prnewswire.com/news-releases/sanas-acquires-tomatoai-to-push-real-time-speech-ai-deeper-into-carrier-and-communications-platforms-302742801.html)
 
 ---
 
-## 2. Open-source models
+## 1. What DSP alone can and cannot do
 
-Licences below were read from the actual `LICENSE` file in each repository, not
-from GitHub's summary field (which is sometimes `NOASSERTION` or wrong).
+This is the boundary that matters for VoxLab, so it comes first.
 
-| Project | Licence (verified) | Real-time? | GPU | What it actually does |
-| --- | --- | --- | --- | --- |
-| `RVC-Project/Retrieval-based-Voice-Conversion-WebUI` | MIT (`main/LICENSE`) | Yes, with tuning | Strongly recommended | Timbre/identity conversion, not accent |
-| `w-okada/voice-changer` | MIT (`master/LICENSE`) — **Beatrice module explicitly NOT MIT** | Yes | CPU possible (`vcclient_win_std`); DirectML/CUDA better | Heavy Python server + browser client |
-| `myshell-ai/OpenVoice` | MIT (`main/LICENSE`; README confirms free commercial use since April 2024) | Not designed for live mic | Yes in practice | Cloning + style control |
-| `bshall/kNN-VC` | MIT (`master/LICENSE`, Stellenbosch MediaLab) | Offline-leaning | Yes | Any-to-any voice conversion |
-| `resemble-ai/chatterbox` | MIT (`master/LICENSE`) | No (TTS) | Yes | Not live mic conversion |
-| `Plachtaa/seed-vc` | **GPL-3.0 → restricted** | Real-time variants | Yes | Excluded by licence policy |
-| `rogervaas/Real-Time-Accent-Conversion` | **GPL-2.0 → restricted** | **No** | Yes | The only true *accent* repo found — and abandoned |
+| DSP (pitch / formant / EQ) **can** | DSP **cannot** |
+| --- | --- |
+| Change perceived pitch (fundamental frequency) | Change which phoneme you produce |
+| Change perceived vocal-tract size / timbre | Retarget a vowel (e.g. /æ/ → /ɑ/) |
+| Add warmth, brightness, grit, echo, metallic tones | Move word stress or sentence rhythm |
+| Make a voice sound larger, smaller, higher, lower | Change consonant articulation or linking |
 
-### The decisive finding
+Accent lives in **phoneme choice, vowel targets, stress, rhythm and
+intonation patterns**. Pitch and formant shifting operate on the spectral
+envelope and fundamental — they do not touch linguistic content. A formant shift
+makes the *same* pronunciation sound like it came from a different-sized throat.
 
-The one repository that actually performs foreign-accent conversion is GPL-2.0,
-and its author states the pipeline "didn't yield high robustness I was expecting
-(heavy accents poorly recognised & converted)" and that they are no longer
-working on it. Measured throughput: **0.66 s to convert 1 s of audio** on a 2013
-dual-core laptop — i.e. slower than real time on CPU.
-
-Research-grade results are better but need a server GPU. A non-autoregressive
-accent-conversion paper (arXiv 2405.13162) reports **52 ms** average generation
-latency and 96× real-time factor — on an **NVIDIA Tesla T4**, served via ONNX and
-Triton, trained on 8×V100. **No public weights or licence are stated.** That is a
-datacentre deployment, not a browser one.
-
-### Model weights are licensed separately
-
-Permissive *code* does not imply permissive *weights*. RVC and OpenVoice
-checkpoints are distributed on model hubs under their own terms. Any commercial
-use must be checked per checkpoint. This is a common and expensive trap.
-
-### Excluded on sight
-
-`gridmonetarystir/ai-accent-converter-studio` advertises 21–38 ms RVC/So-VITS on
-an RTX 3060, bundles VB-Cable and ships 34 "accent packs". The claims are
-unverified, the licensing and redistribution position is unclear, and bundling
-VB-Cable requires paid distributor licences. **Not recommended, not used.**
+**Consequence:** the `Natural` preset is honestly labelled in-app as a light
+timbre change, **not** accent softening. That label is correct and must stay.
 
 ---
 
-## 3. Commercial products
+## 2. Commercial systems
 
-| Product | Latency | Cost | Deployment | Accent coverage |
-| --- | --- | --- | --- | --- |
-| **Sanas** | Vendor claims "no perceptible delay"; third parties report ~40 ms and ~200 ms (inconsistent) | Enterprise, custom | Runs on the agent's machine; no telephony change | Many inputs → US/UK English |
-| **Krisp Accent Conversion** | ~200 ms reported | From **$8/user/mo** annual (1 hr/day shared) to **$15/user/mo** annual (4 hr/day speaker-side) | On-device desktop app | Launched Indian→US English, 17+ dialects |
-| **Tomato.ai** | Low latency; on-device and online options | **$10/mo** individual (annual); enterprise custom | On-device | Explicitly lists **Egyptian**, Indian, Filipino, LatAm, Pakistani |
-| **ElevenLabs Voice Changer** | Realtime models ~**570–620 ms** to first audio | **$0.12/min** | Cloud API, WebSocket | ❌ Changes voice identity and **preserves accent** |
+| System | Latency (claimed) | Compute | Cost | Licence | Live-call viable? |
+| --- | --- | --- | --- | --- | --- |
+| **Sanas** | **< 200 ms** [2](https://appconnect.talkdesk.com/apps/sanas-real-time-speech-understanding-platform) | On agent PC; local deployment | **$60/seat/mo** listed on Talkdesk AppConnect [2](https://appconnect.talkdesk.com/apps/sanas-real-time-speech-understanding-platform); enterprise negotiated | Proprietary | **Yes** — purpose-built for contact centres |
+| **Tomato.ai** (now Sanas) | **~220 ms** medium accent, **~500 ms** heavy accent [3](https://tomato.ai/blog/tag/compare-accent-vendors/feed/) | **Cloud GPU** near agent | Previously ~$10/mo individual; now enterprise via Sanas | Proprietary | **Yes**, but heavy accents cost ~0.5 s |
+| **Krisp** | **~200 ms** [4](https://theoutpost.ai/news-story/krisp-launches-ai-powered-accent-conversion-tool-for-global-communication-13692/) | **On-device, CPU-only** | Core **$8/user/mo**, Advanced **$15/user/mo** (annual); $16/$30 monthly [5](https://www.top10.com/aitools/reviews/krisp) | Proprietary | **Yes** — virtual mic, works with any conferencing app |
 
-Two things worth noting:
+Notes that affect a decision:
 
-1. **ElevenLabs is the wrong tool for this job.** Its voice changer deliberately
-   preserves delivery and accent. It is not an accent converter.
-2. Latency figures for the on-device products come from vendor marketing and
-   secondary write-ups, and they disagree with each other. Treat them as
-   indicative and measure in a trial.
+- **Sanas** covers Indian, Filipino, Latin American, African and **Middle
+  Eastern** accents into US/UK output.
+  [6](https://landing.cicigroup.co.uk/cici-communications-ltd-blog/how-sanas-is-revolutionizing-global-customer-experience)
+- **Tomato.ai explicitly listed Egyptian** among supported accents — relevant to
+  you. That coverage now sits inside Sanas.
+  [7](https://alignify.co/tools/accent-conversion)
+- **Krisp** accent conversion is quota-limited: Core 1 hr/day, Advanced 4 hr/day
+  speaker-side. Speaker-side accents listed as Indian, Filipino, South African,
+  Latin American. **Egyptian is not named.**
+  [5](https://www.top10.com/aitools/reviews/krisp)
+- Krisp's on-device model **downgrades to a smaller model on weak PCs**, costing
+  quality; Tomato.ai's cloud model avoided that but added network dependence.
+  [3](https://tomato.ai/blog/tag/compare-accent-vendors/feed/)
+- The ~220 ms vs ~500 ms split is the honest headline: **accent strength drives
+  latency**, and heavy accents are where you'd most want the tool.
 
----
-
-## 4. Verdict
-
-**Do not build accent conversion into M0–M2.** Reasons, in order of weight:
-
-1. **Nothing credible runs in a Chrome extension** on a live `getUserMedia`
-   stream. The permissive open-source models are GPU/Python-server shaped and
-   convert identity, not accent.
-2. **A cloud API adds 200–600 ms+** round trip plus jitter, on top of existing
-   call latency — and it sends **customer call audio to a third party**, which is
-   a serious problem for a call centre regardless of quality.
-3. **The products that work are separate desktop installs.** That is deferred
-   M3 territory and a purchasing decision, not a coding task.
-4. **Regulatory exposure is higher.** Neural voice conversion is far more likely
-   to fall under EU AI Act Article 50 disclosure duties than plain DSP editing.
-   See `COMPLIANCE.md`.
-
-### If accent softening is a genuine business need
-
-**Tomato.ai** is the cheapest credible trial: it explicitly lists Egyptian
-accents, is around $10/mo for an individual, and offers an on-device mode.
-Evaluate it as a **bought product alongside** VoxLab, not inside it. Krisp is the
-alternative if you already pay for its noise cancellation. Sanas is the
-enterprise-scale option.
-
-Keep VoxLab's DSP scope honest and separate. Mixing the two would oversell what
-this repository can do.
+All three need a **virtual audio device** (system-level mic substitution). None
+is a browser API. That is architecturally outside M0–M2 scope.
 
 ---
 
-## 5. Sources
+## 3. Open-source models
 
-- Sanas: `sanas.ai/outcomes/reduce-handle-time`, `sacra.com/c/sanas`,
-  `nearshoreamericas.com` (also the source of the discrimination criticism).
-- Krisp: `toolworthy.ai/tool/krisp-ai-accent-conversion`,
-  `financialexpress.com` coverage of the real-time accent converter debate.
-- Tomato.ai: `tomato.ai/blog/product/introducing-accent-softening-for-everyone/`.
-- ElevenLabs: `elevenlabs.io/pricing/api`, Realtime v1 Mini/Max coverage.
-- Academic: `arxiv.org/pdf/2405.13162`.
-- Licences: raw `LICENSE` files on each repository's default branch.
+| Project | Real-time? | Latency | GPU | Licence | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| **seed-vc** (Plachtaa) | Yes, streaming | **~430 ms** total (≈380 ms algorithm + ~100 ms device); 150 ms inference/chunk [8](https://github.com/Plachtaa/seed-vc) | **Required** for sub-block inference | **GPL-3.0** — verified from `LICENSE` | **Restricted.** Copyleft + too slow for a dialer |
+| **kNN-VC** (bshall) | No, offline | n/a | Yes | **MIT** — verified | Licence fine, not streaming |
+| **RVC** | Near-real-time VC | ~100–300 ms typical | Yes | **MIT** — verified | Voice conversion, **not accent conversion** |
+| **OpenAccent** | **No** | Explicitly states real-time **< 150 ms "does not exist here or anywhere public"** [9](https://github.com/Mr-CoderA/openaccent) | Yes (MPS/CUDA) | Repo **MIT**, but **F5-TTS weights CC-BY-NC 4.0** | **Not commercially usable**; author's own README rules out live use |
 
-Latency and price figures for commercial products are vendor or secondary
-claims and were not independently measured. Re-check before purchasing.
+The OpenAccent README is the most useful single source here, because it is a
+builder stating the limitation against their own interest:
+
+> ❌ Real-time (<150 ms) accent conversion does not exist here or anywhere
+> public — phonetic lookahead + two generative stages make it architecturally
+> impossible today
+
+Its licence matrix confirms the trap: MIT code, **non-commercial weights**.
+[9](https://github.com/Mr-CoderA/openaccent)
+
+seed-vc v2 does add accent conversion, but the streaming tiny model is the
+*voice* conversion path; the accent-capable v2 model is 157M params and not the
+real-time configuration. [8](https://github.com/Plachtaa/seed-vc)
+
+### Why the latency floor exists
+
+Accent conversion needs to know **which phoneme you meant** before it can
+re-render it. That requires lookahead over at least a syllable, then a
+generative stage, then a vocoder. Seed-VC's own breakdown: VAD 10–20 ms +
+semantic extraction 50–100 ms + CFM inference 100–200 ms + vocoder 20–40 ms.
+[10](https://deepwiki.com/plachtaa/seed-vc/5-real-time-voice-conversion)
+
+Pitch shifting needs no such understanding — which is exactly why VoxLab's
+stretch stage can run at 40 ms and an accent model cannot.
+
+---
+
+## 4. Honest verdict
+
+1. **For live call-centre use, buy — don't build.** Sanas (which now includes
+   Tomato.ai) is the only route with named Egyptian-accent support and
+   contact-centre integration. Expect enterprise pricing and a sales cycle, not
+   the old $10/mo self-serve.
+2. **Krisp at $15/user/mo is the cheapest credible trial**, but verify Egyptian
+   coverage before committing — it is not on their published speaker-side list.
+3. **Self-hosting is not viable today.** GPL-3.0 plus ~430 ms plus a mandatory
+   GPU rules out seed-vc for a browser dialer. The MIT options don't do
+   streaming accent conversion at all.
+4. **VoxLab should not claim accent softening.** It changes timbre. That is a
+   real, useful product — just a different one. Keep the honest label.
+5. **A budget of ~200 ms is the realistic target** for any accent product, and
+   ~500 ms for heavy accents. Your current 145.7 ms total is *already* below
+   what commercial accent conversion costs, because it is doing a fundamentally
+   cheaper task.
+
+---
+
+## Sources
+
+1. https://www.prnewswire.com/news-releases/sanas-acquires-tomatoai-to-push-real-time-speech-ai-deeper-into-carrier-and-communications-platforms-302742801.html
+2. https://appconnect.talkdesk.com/apps/sanas-real-time-speech-understanding-platform
+3. https://tomato.ai/blog/tag/compare-accent-vendors/feed/
+4. https://theoutpost.ai/news-story/krisp-launches-ai-powered-accent-conversion-tool-for-global-communication-13692/
+5. https://www.top10.com/aitools/reviews/krisp
+6. https://landing.cicigroup.co.uk/cici-communications-ltd-blog/how-sanas-is-revolutionizing-global-customer-experience
+7. https://alignify.co/tools/accent-conversion
+8. https://github.com/Plachtaa/seed-vc
+9. https://github.com/Mr-CoderA/openaccent
+10. https://deepwiki.com/plachtaa/seed-vc/5-real-time-voice-conversion
+
+Licence files read directly: `raw.githubusercontent.com` `LICENSE` for
+Plachtaa/seed-vc (GPL-3.0), bshall/kNN-VC (MIT),
+RVC-Project/Retrieval-based-Voice-Conversion-WebUI (MIT), Mr-CoderA/openaccent (MIT).
