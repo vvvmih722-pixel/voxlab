@@ -11,7 +11,9 @@ import { encodeWav, peakLevel } from './wav.js';
 import type {
   EngineState,
   InputProcessing,
+  LatencyMode,
   LatencyReport,
+  LoopbackResult,
   ParamKey,
   ParamValues,
   RecordingResult,
@@ -27,6 +29,13 @@ const DEFAULT_PROCESSING: InputProcessing = {
   noiseSuppression: true,
   autoGainControl: true,
 };
+
+/**
+ * Low-latency stretch block. Signalsmith's lookahead scales with block length,
+ * so 40 ms cuts the pitch/formant stage to roughly half of the 90 ms default.
+ * Below ~30 ms formant analysis becomes unreliable for low male voices.
+ */
+const LOW_LATENCY_BLOCK_MS = 40;
 
 interface RecorderBlock {
   buffer: Float32Array;
@@ -55,6 +64,8 @@ export class VoiceEngine {
   private stopResolve: ((frames: number) => void) | null = null;
 
   private stretchLatencySeconds = 0;
+  private latencyMode: LatencyMode = 'quality';
+  private stretchBypassed = false;
   private disposed = false;
 
   private constructor(
@@ -122,6 +133,9 @@ export class VoiceEngine {
       outputChannelCount: [1],
     })) as StretchLike;
 
+    // NOTE: splitComputation deliberately NOT enabled. Measured: it spreads
+    // work across quanta but raises reported lookahead from 90 ms to 112.5 ms
+    // at blockMs 90. Latency is the priority here.
     await stretchNode.configure({ blockMs: PRESETS.engine.blockMs });
 
     const crusher = new AudioWorkletNode(ctx, 'voxlab-bit-crusher', {
@@ -277,13 +291,47 @@ export class VoiceEngine {
 
   private pushValues(): void {
     this.graph.apply(this.values);
+
+    // Auto-bypass: with no pitch and no formant shift the stretch stage is
+    // sonically transparent, but it still costs its whole lookahead. Route
+    // around it so presets like Clean and Echo do not pay ~90 ms for nothing.
+    const needsStretch =
+      Math.abs(this.values.pitch) > 1e-6 || Math.abs(this.values.formant) > 1e-6;
+    this.stretchBypassed = !needsStretch;
+    this.graph.setStretchBypass(this.stretchBypassed);
+
     void this.stretch.schedule({
       semitones: this.values.pitch,
       formantSemitones: this.values.formant,
       formantCompensation: PRESETS.engine.formantCompensation,
       formantBaseHz: this.values.formantBaseHz,
       tonalityHz: PRESETS.engine.tonalityHz,
+      // Stop the WASM work entirely when bypassed, so it burns no CPU.
+      active: !this.stretchBypassed,
     });
+  }
+
+  /**
+   * Switch pitch/formant quality vs latency. Reconfigures the stretch block
+   * length; `low` roughly halves the lookahead at the cost of formant
+   * stability on sustained vowels.
+   */
+  async setLatencyMode(mode: LatencyMode): Promise<void> {
+    this.assertAlive();
+    this.latencyMode = mode;
+    const blockMs = mode === 'low' ? LOW_LATENCY_BLOCK_MS : PRESETS.engine.blockMs;
+    await this.stretch.configure({ blockMs });
+    this.stretchLatencySeconds = await this.stretch.latency();
+    // Re-assert active state: configure() can reset the processor.
+    void this.stretch.schedule({ active: !this.stretchBypassed });
+  }
+
+  getLatencyMode(): LatencyMode {
+    return this.latencyMode;
+  }
+
+  get isStretchBypassed(): boolean {
+    return this.stretchBypassed;
   }
 
   /** Headphone monitor. Off by default: speakers will feed back into the mic. */
@@ -352,7 +400,9 @@ export class VoiceEngine {
     this.stretchLatencySeconds = await this.stretch.latency();
     const baseMs = (this.ctx.baseLatency ?? 0) * 1000;
     const outputMs = ((this.ctx as AudioContext & { outputLatency?: number }).outputLatency ?? 0) * 1000;
-    const stretchMs = this.stretchLatencySeconds * 1000;
+    // A bypassed stage contributes no latency, regardless of what the node
+    // reports about its internal buffer.
+    const stretchMs = this.stretchBypassed ? 0 : this.stretchLatencySeconds * 1000;
     const quantumMs = (128 / this.ctx.sampleRate) * 1000;
     return {
       baseMs,
@@ -361,7 +411,154 @@ export class VoiceEngine {
       quantumMs,
       estimatedTotalMs: baseMs + outputMs + stretchMs + quantumMs,
       sampleRate: this.ctx.sampleRate,
+      mode: this.latencyMode,
+      stretchBypassed: this.stretchBypassed,
     };
+  }
+
+  /**
+   * Measure real round-trip latency by emitting short clicks into the graph
+   * input and timing their arrival at the recorder tap.
+   *
+   * This measures the ENGINE's own processing delay with real timing, not a
+   * sum of reported figures. It does NOT include the physical mic→speaker
+   * path, because the click is injected digitally and never leaves the
+   * machine. True acoustic round-trip needs a physical loopback cable.
+   */
+  async measureLoopback(clicks = 6): Promise<LoopbackResult> {
+    this.assertAlive();
+    if (clicks < 1) throw new Error('measureLoopback: need at least one click');
+
+    const sampleRate = this.ctx.sampleRate;
+    const samples: number[] = [];
+    const gapSeconds = 0.25;
+
+    // Detach the live mic for the duration of the test. Otherwise room noise
+    // and speech cross the detection threshold and produce false readings.
+    // This measures the engine chain alone, which is what we claim to report.
+    const micWasConnected = this.source !== null;
+    if (micWasConnected) {
+      try { this.source!.disconnect(this.graph.input); } catch { /* already gone */ }
+    }
+
+    try {
+      for (let i = 0; i < clicks; i++) {
+        const detected = await this.emitAndTimeClick(sampleRate);
+        if (detected !== null) samples.push(detected);
+        await new Promise((r) => setTimeout(r, gapSeconds * 1000));
+      }
+    } finally {
+      if (micWasConnected && this.source) {
+        try { this.source.connect(this.graph.input); } catch { /* stream ended */ }
+      }
+    }
+
+    if (samples.length === 0) {
+      throw new Error(
+        'Loopback measurement detected no clicks. Start the microphone first, ' +
+        'and make sure the output level is above zero.',
+      );
+    }
+
+    samples.sort((a, b) => a - b);
+    const mid = Math.floor(samples.length / 2);
+    const median = samples.length % 2
+      ? samples[mid]!
+      : (samples[mid - 1]! + samples[mid]!) / 2;
+    const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+    const variance = samples.reduce((a, b) => a + (b - mean) ** 2, 0) / samples.length;
+
+    return {
+      medianMs: median,
+      minMs: samples[0]!,
+      maxMs: samples[samples.length - 1]!,
+      detected: samples.length,
+      attempted: clicks,
+      jitterMs: Math.sqrt(variance),
+      mode: this.latencyMode,
+      stretchBypassed: this.stretchBypassed,
+    };
+  }
+
+  /**
+   * Inject one impulse at the graph input and watch the analyser for its
+   * arrival. Uses performance.now() for wall-clock timing.
+   */
+  private emitAndTimeClick(sampleRate: number): Promise<number | null> {
+    return new Promise((resolve) => {
+      // A single short impulse is swallowed by the pitch/formant stage: it
+      // needs sustained periodic signal to lock onto. Use a ~60 ms gated
+      // tone burst with a fast attack so the onset is still sharply defined.
+      const frames = Math.round(sampleRate * 0.06);
+      const buffer = this.ctx.createBuffer(1, frames, sampleRate);
+      const data = buffer.getChannelData(0);
+      const attack = Math.max(1, Math.round(sampleRate * 0.001));
+      for (let i = 0; i < frames; i++) {
+        const envelope = Math.min(1, i / attack) * Math.min(1, (frames - i) / attack);
+        // Two partials give the tracker a clear periodic structure.
+        const tone =
+          Math.sin((2 * Math.PI * 220 * i) / sampleRate) +
+          0.5 * Math.sin((2 * Math.PI * 440 * i) / sampleRate);
+        data[i] = 0.6 * envelope * tone;
+      }
+
+      const source = this.ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(this.graph.input);
+
+      const analyser = this.graph.analyser;
+      const scratch = new Float32Array(analyser.fftSize);
+      const startedAt = performance.now();
+      let settled = false;
+
+      const finish = (value: number | null) => {
+        if (settled) return;
+        settled = true;
+        try { source.disconnect(); } catch { /* already gone */ }
+        resolve(value);
+      };
+
+      // Baseline so a noisy mic does not trigger an instant false positive.
+      analyser.getFloatTimeDomainData(scratch);
+      let baseline = 0;
+      for (let i = 0; i < scratch.length; i++) {
+        const m = Math.abs(scratch[i]!);
+        if (m > baseline) baseline = m;
+      }
+      const threshold = Math.max(0.05, baseline * 1.8);
+
+      source.start();
+
+      // Poll via MessageChannel rather than requestAnimationFrame: rAF is
+      // capped at the display refresh (~16.7 ms), which would put a hard
+      // ~15 ms floor on every reading. A message loop runs far tighter, so
+      // resolution is limited by the render quantum (~3 ms) instead.
+      const channel = new MessageChannel();
+      const pump = () => channel.port2.postMessage(0);
+
+      channel.port1.onmessage = () => {
+        if (settled) { channel.port1.close(); channel.port2.close(); return; }
+        const elapsed = performance.now() - startedAt;
+        if (elapsed > 1200) {
+          channel.port1.close(); channel.port2.close();
+          finish(null);
+          return;
+        }
+        analyser.getFloatTimeDomainData(scratch);
+        let peak = 0;
+        for (let i = 0; i < scratch.length; i++) {
+          const m = Math.abs(scratch[i]!);
+          if (m > peak) peak = m;
+        }
+        if (peak >= threshold) {
+          channel.port1.close(); channel.port2.close();
+          finish(elapsed);
+          return;
+        }
+        pump();
+      };
+      pump();
+    });
   }
 
   /** RMS level 0..1 of the processed signal, for a meter. */

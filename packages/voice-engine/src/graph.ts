@@ -27,6 +27,8 @@ export interface AudioGraph {
   readonly monitor: GainNode;
   /** Push a full parameter set onto the graph. */
   apply(values: ParamValues): void;
+  /** Route around the pitch/formant stage, removing its lookahead latency. */
+  setStretchBypass(bypassed: boolean): void;
   /** Stop oscillators and disconnect everything. */
   dispose(): void;
 }
@@ -145,10 +147,17 @@ export function buildGraph(
   analyser.fftSize = 1024;
   analyser.smoothingTimeConstant = 0.6;
 
+  // Pitch/formant bypass path. When neither pitch nor formant is shifted the
+  // stretch stage is sonically transparent but still costs its full lookahead
+  // (~90 ms). Routing around it removes that latency entirely.
+  const stretchWet = gain(1);
+  const stretchBypass = gain(0);
+
   // --- Wiring ----------------------------------------------------------
   input.connect(dry).connect(sum);
   input.connect(stretch);
-  stretch.connect(ringInput);
+  stretch.connect(stretchWet).connect(ringInput);
+  input.connect(stretchBypass).connect(ringInput);
   ringOut.connect(crusher);
   crusher.connect(drive);
   drive.connect(wobble);
@@ -207,6 +216,17 @@ export function buildGraph(
     ramp(output.gain, values.outputGain);
   }
 
+  let stretchBypassed = false;
+
+  function setStretchBypass(bypassed: boolean): void {
+    if (bypassed === stretchBypassed) return;
+    stretchBypassed = bypassed;
+    const now = ctx.currentTime;
+    // Short crossfade rather than a hard switch, to avoid a click.
+    stretchWet.gain.setTargetAtTime(bypassed ? 0 : 1, now, 0.008);
+    stretchBypass.gain.setTargetAtTime(bypassed ? 1 : 0, now, 0.008);
+  }
+
   function dispose(): void {
     try {
       ringOsc.stop();
@@ -218,7 +238,7 @@ export function buildGraph(
       input, dry, wet, sum, ringInput, ringDry, ringWet, ringOut, ringMultiply,
       ringDepth, drive, wobble, wobbleDepth, shelf, lowpass, echoDelay, echoDamp,
       echoFeedback, echoWet, limiter, output, monitor, analyser, recorder,
-      crusher, streamDestination,
+      crusher, streamDestination, stretchWet, stretchBypass,
     ]) {
       try {
         node.disconnect();
@@ -228,5 +248,8 @@ export function buildGraph(
     }
   }
 
-  return { input, output, recorder, analyser, streamDestination, monitor, apply, dispose };
+  return {
+    input, output, recorder, analyser, streamDestination, monitor,
+    apply, setStretchBypass, dispose,
+  };
 }

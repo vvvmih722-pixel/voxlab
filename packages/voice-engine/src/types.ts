@@ -98,18 +98,44 @@ export interface VoiceEngineOptions {
   stretchModuleUrl?: string;
 }
 
+/**
+ * Pitch/formant processing mode.
+ * - `quality`: 90 ms block. Stable formants, best pitch tracking.
+ * - `low`: 40 ms block. Shorter lookahead; formants wobble more on
+ *   sustained vowels and very low pitches may track less reliably.
+ */
+export type LatencyMode = 'quality' | 'low';
+
 export interface LatencyReport {
   /** AudioContext.baseLatency in milliseconds. */
   baseMs: number;
   /** AudioContext.outputLatency in milliseconds (0 if unsupported). */
   outputMs: number;
-  /** Pitch/formant processor's own lookahead in milliseconds. */
+  /** Pitch/formant lookahead in ms. 0 when the stage is bypassed. */
   stretchMs: number;
   /** One AudioWorklet render quantum in milliseconds. */
   quantumMs: number;
-  /** Sum of the above: a floor, not a guarantee. */
+  /** Sum of the above: an estimate, NOT a measurement. */
   estimatedTotalMs: number;
   sampleRate: number;
+  mode: LatencyMode;
+  /** True when audio routes around the pitch/formant stage entirely. */
+  stretchBypassed: boolean;
+}
+
+/** Result of an actual loopback measurement, as opposed to a summed estimate. */
+export interface LoopbackResult {
+  /** Median round-trip time across the emitted clicks, in milliseconds. */
+  medianMs: number;
+  minMs: number;
+  maxMs: number;
+  /** How many clicks were successfully detected. */
+  detected: number;
+  attempted: number;
+  /** Standard deviation, a rough jitter indicator. */
+  jitterMs: number;
+  mode: LatencyMode;
+  stretchBypassed: boolean;
 }
 
 export interface RecordingResult {
