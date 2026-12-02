@@ -151,33 +151,20 @@ deploy root. Generated files are git-ignored.
 `apps/web` is a static site. No environment variables and no secrets are
 required — the app has no backend.
 
-**Preferred path (once this repo is connected to Vercel over Git):**
+**Live path — deployed from Git:**
 
 - Install: `npm ci`
 - Build: `npm run build`
 - Output directory: `apps/web/public`
+- Framework preset: `vite`
 
-**Current path (file-upload deployment, no Git remote yet):**
+Production: https://voxlab-alfie-e059.vercel.app
 
-- Install: `npm install --no-save --no-audit --no-fund esbuild@0.28.2 signalsmith-stretch@1.3.2`
-- Build: `node build.mjs` (a copy of `scripts/vercel-build.mjs` placed at the upload root)
-- Output directory: `apps/web/public`
-
-Both produce the same bundle from the same sources. The second path exists
-because of a tooling limitation, not a design choice:
-
-> The Vercel connector uploads files as inline strings and JSON-parses any
-> string that looks like JSON, so a `package.json` arrives as an object and the
-> API rejects it. A UTF-8 BOM defeats that coercion and npm/esbuild both accept
-> it, but Vercel's own pre-build detector reads `package.json` with a strict
-> `JSON.parse` and rejects the BOM. No encoding satisfies both. So the upload
-> contains **no `package.json`**: dependencies are installed explicitly and the
-> engine is resolved from TypeScript source through an esbuild alias
-> (`scripts/vercel-build.mjs`). `presets.json` carries a BOM in the upload only;
-> the copy in this repo is clean.
-
-Switch to the Git path as soon as the repository exists and this workaround can
-be deleted.
+Vercel clones `vvvmih722-pixel/voxlab` at `main` and runs the same commands as
+CI. The earlier file-upload workaround (`scripts/vercel-build.mjs`, the BOM
+trick, the explicit dependency install) has been **deleted** — it existed only
+because the connector could not upload a `package.json` intact. Deploying from
+Git removes that constraint entirely.
 
 ---
 

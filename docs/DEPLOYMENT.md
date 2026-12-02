@@ -1,7 +1,7 @@
-# Deployment record — M1
+# Deployment record
 
-Facts verified against the Vercel API on 2026-12-01. No secrets are stored here
-or anywhere in this repo; the app has no backend and needs no environment
+Facts verified against the Vercel and GitHub APIs. No secrets are stored here or
+anywhere in this repo; the app has no backend and needs no environment
 variables.
 
 ## Live deployment
@@ -10,65 +10,45 @@ variables.
 | --- | --- |
 | Team | `Alfie` (`alfie-e059`) — `team_M3hwmiboJAH6Pwp7KQx2Gtgl` |
 | Project | `voxlab` — `prj_qNmS9xa0CnWm8Bs74I9atRpKxIJP` |
-| Production deployment | `dpl_E1s9F98DNJjtxguuBkZctJT75Snk` |
+| Source | GitHub `vvvmih722-pixel/voxlab`, branch `main` (repo id `1480011147`) |
+| Production deployment | `dpl_AmuPR9hFtw6EGKt35EiAuHwDsGwZ` |
 | Production URL | https://voxlab-alfie-e059.vercel.app |
-| Deployment URL | https://voxlab-1yn3v41ib-alfie-e059.vercel.app |
-| Preview deployment | `dpl_FCr7EQUbFW5fZWYxbysG4vdAVm3M` |
-| Preview URL | https://voxlab-ek4vstigg-alfie-e059.vercel.app |
-| State | `READY`, `readySubstate: PROMOTED`, alias assigned |
+| State | `READY`, `readySubstate: PROMOTED`, aliases assigned |
 | Region | `iad1` (Washington, D.C.) |
 | Node | 26.x |
-| Inspector | https://vercel.com/alfie-e059/voxlab/E1s9F98DNJjtxguuBkZctJT75Snk |
+| Inspector | https://vercel.com/alfie-e059/voxlab/AmuPR9hFtw6EGKt35EiAuHwDsGwZ |
 
 ## Build settings (saved on the project)
 
 ```
 framework:        vite            (nominal label only — the build is esbuild)
-install command:  npm install --no-save --no-audit --no-fund esbuild@0.28.2 signalsmith-stretch@1.3.2
-build command:    node build.mjs
+install command:  npm ci
+build command:    npm run build
 output directory: apps/web/public
 ```
 
-Verified build log:
+These are the same commands CI runs. Verified build log:
 
 ```
-added 3 packages in 2s
-  apps/web/public/app.js      123.0kb
-  apps/web/public/app.js.map  213.3kb
-⚡ Done in 21ms
-Vercel build: public/app.js + 2 worklet(s). Stamp 2026-12-01 23:18Z
-Build Completed in /vercel/output [2s]
-Deployment completed
+Cloning github.com/vvvmih722-pixel/voxlab (Branch: main, Commit: 4e5a788)
+added 6 packages, and audited 9 packages in 1s
+found 0 vulnerabilities
+Engine built: dist/index.js, dist/core.js
+Web built: public/app.js + 2 worklet(s).
+Build Completed in /vercel/output [3s]
 ```
 
-## ⚠ Deployment Protection is ON
+## Deployment Protection — disabled
 
-The project has `ssoProtection: { deploymentType: "all_except_custom_domains" }`.
-Every `*.vercel.app` URL — preview **and** production — returns:
+The production URL returns **200** anonymously. Vercel Authentication was turned
+off in the dashboard; `ssoProtection` is `null` on the project. The connector's
+`update_project` does not accept `ssoProtection`, so this remains a
+dashboard-only setting.
 
-```
-HTTP/2 302
-location: https://vercel.com/sso-api?url=...
-Protected by Vercel Authentication
-```
+## Historical: why the old upload had no `package.json`
 
-Promoting to production does **not** bypass this; only a custom domain would.
-The Vercel connector exposes no tool to change `ssoProtection`
-(`update_project` accepts only name, framework, build/install commands,
-output directory and root directory).
-
-**To make the URL publicly openable, turn it off in the dashboard:**
-
-1. Open https://vercel.com/alfie-e059/voxlab/settings/deployment-protection
-2. Set **Vercel Authentication** to **Disabled**
-3. Save
-
-No redeploy is needed — the setting applies to existing deployments.
-
-Alternatively, keep protection on and open the URL while logged in to Vercel
-as a team member.
-
-## Why the upload has no `package.json`
+> Superseded. This applies only to the deleted file-upload path, kept for
+> context. Git deployments use `npm ci` and a normal `package.json`.
 
 The connector's `create_deployment` takes files as inline strings and
 JSON-parses any string that looks like JSON, so `package.json` arrives as an
@@ -203,33 +183,54 @@ artifact  → apps/web/public/ contains app.js, index.html, styles.css, worklets
 
 This proves nothing required is gitignored and the lockfile is consistent.
 
-## Connecting the repo to Vercel — manual step
+## Vercel — deployed from Git
 
-The Vercel connector **cannot** attach a Git repo to an existing project.
-`create_project` accepts `git_repository`, but no tool updates it afterwards.
+The connector's `update_project` has no Git field, so a repo cannot be attached
+to an existing project through it. But `create_deployment` accepts `git_source`,
+and the Vercel GitHub App already had access to the repo — so a Git deployment
+worked directly, with no dashboard step.
 
-Dashboard clicks:
-
-1. https://vercel.com/alfie-e059/voxlab/settings/git
-2. **Connect Git Repository** → select `vvvmih722-pixel/voxlab`
-3. Confirm production branch `main`
-
-After that, switch the project to the normal build path and delete the
-workaround:
+Settings applied via `update_project`:
 
 ```
-install: npm ci
-build:   npm run build
-output:  apps/web/public
+framework: vite
+install:   npm ci
+build:     npm run build
+output:    apps/web/public
 ```
 
-Then remove `scripts/vercel-build.mjs` and the BOM note above.
+Deployment `dpl_AmuPR9hFtw6EGKt35EiAuHwDsGwZ`, from `main` at `4e5a788`:
 
-## Not done
+| Check | Result |
+| --- | --- |
+| Clone | `github.com/vvvmih722-pixel/voxlab` (main, 4e5a788) |
+| Install | `npm ci` — added 6 packages, 0 vulnerabilities |
+| Build | `npm run build` — engine + web, 2 worklets |
+| State | **READY**, substate **PROMOTED** |
+| Aliases assigned | yes |
+| Time to ready | 6.6 s |
 
-- **CI result unreadable** — token lacks Actions read. CI is expected to have
-  run on the push; the dry run of every step passed locally.
-- **Vercel Git connection** — needs the dashboard step above.
-- **Live site still serves the pre-latency build.** The bypass, low-latency
-  mode and click test are in the repo and on the sandbox preview, but the
-  Vercel deployment predates them. It will update on the first Git deploy.
+Live verification of https://voxlab-alfie-e059.vercel.app:
+
+| Path | Status | Size |
+| --- | --- | --- |
+| `/` | 200 | 10,022 B |
+| `/app.js` | 200 | **130,662 B** — identical to the local build |
+| `/worklets/recorder.js` | 200 | 3,109 B |
+| `/worklets/bit-crusher.js` | 200 | 2,359 B |
+
+The served bundle contains `measureLoopback`, `setLatencyMode`,
+`stretchBypass` and `MessageChannel`; the served HTML contains `latencyMode`,
+`loopbackResult` and `stretchState`. The step-3 latency work is live.
+
+`scripts/vercel-build.mjs` has been **deleted**. The BOM workaround described
+above is historical and no longer applies to any deployment.
+
+## Remaining
+
+- **Auto-deploy on push** is verified separately below; the project's
+  `gitProviderOptions.createDeployments` was `disabled` when first read, so
+  push-triggered builds needed confirming rather than assuming.
+- **Actions read** is still absent from the token. CI results are read from
+  `ci-status.json`, which the workflow commits with Contents write. Adding
+  Actions: Read-only would allow reading run logs directly.
