@@ -21,7 +21,7 @@ two thin shells.
 | --- | --- | --- |
 | **M0** | Monorepo skeleton, licences, CI, allowlist guard | ✅ done |
 | **M1** | Voice engine + web tuning bench | ✅ deployed, awaiting your test feedback |
-| **M2** | Chrome extension, strict host allowlist | ⏸ not started — needs M1 sign-off + hostnames |
+| **M2** | Chrome extension, strict host allowlist | ⏸ plan written (`docs/M2-PLAN.md`) — needs your sign-off + hostname |
 | M3 | Desktop shell / virtual device | ⏸ deferred |
 | M4 | Code signing | ⏸ deferred |
 
@@ -32,6 +32,16 @@ and no code signing is required for M0–M2.
 Authentication is currently enabled on the project, so the URL asks for a
 Vercel login until you disable it under Settings → Deployment Protection.
 Details and the exact toggle: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+
+### Documents
+
+| Doc | What it covers |
+| --- | --- |
+| [`docs/ACCENT-FEASIBILITY.md`](docs/ACCENT-FEASIBILITY.md) | Report A — accent conversion options, latency, GPU, cost, licences, verdict |
+| [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) | Report B — platform ToS, recording consent, AI disclosure |
+| [`docs/LATENCY.md`](docs/LATENCY.md) | Bypass + low-latency mode, measured figures, quality trade-offs |
+| [`docs/M2-PLAN.md`](docs/M2-PLAN.md) | Extension design: MV3, CSP fallback, allowlist, install, verification |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Deployment record and the Vercel build workaround |
 
 ---
 
