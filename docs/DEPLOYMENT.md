@@ -110,12 +110,50 @@ total 132.9 ms @ 44.1 kHz`; all 8 presets select; slider → `Custom` and reset
 restores; WAV `RIFF/WAVE`, PCM 1, mono 16-bit 44.1 kHz, ~1.85 s, peak
 30311/32767; player bound to a `blob:` URL.
 
-## GitHub backfill — prepared, awaiting token
+## GitHub backfill — PUSHED
 
-Repo: `https://github.com/vvvmih722-pixel/voxlab`
+Repo: `https://github.com/vvvmih722-pixel/voxlab` (private)
 
-`GH_TOKEN` is **not present** in the environment, so nothing has been pushed.
-The repo returns 404 unauthenticated (private or not yet created).
+All **20 commits** are on `main`. Verified after push:
+
+| Check | Result |
+| --- | --- |
+| Remote HEAD vs local HEAD | `f8b862e` — identical |
+| Commits on remote | 20 |
+| Files on remote | 38 |
+| Forbidden paths (deps, dist, bundles, maps, env, wav) | none |
+| `.github/workflows/ci.yml` | present |
+| `docs/` | all 5 documents present |
+| ahead/behind | 0 / 0 |
+
+### Token permissions actually confirmed
+
+Verified by read-only calls before any write, then by the push itself:
+
+| Permission | Confirmed |
+| --- | --- |
+| Metadata read | yes — `GET /repos/...` 200 |
+| Contents read | yes — `GET /branches` 200 |
+| Contents write | yes — push accepted |
+| Workflows write | yes — `ci.yml` accepted on push |
+| **Actions read** | **no — 403** |
+
+Because Actions read is absent, CI results cannot be read programmatically.
+Also tried and blocked: `commits/main/status` (`statuses=read`, 403),
+`commits/main/check-runs` (`checks=read`, 403 — fine-grained tokens do not
+support the Checks API at all), and the workflow badge (404 on a private repo).
+
+To let CI results be read, add **Actions: Read-only** to the token at
+`https://github.com/settings/personal-access-tokens`. Editing permissions keeps
+the same token value.
+
+### Credential handling
+
+The token was staged outside the workspace (`/tmp`, mode 600) so it is not
+captured in workspace snapshots. It was never printed, never written into the
+repo, and never stored in `.git/config` — the remote URL is the plain HTTPS
+form and credentials were supplied per-command via an inline credential
+helper. Shredded after the backfill completed.
 
 ### Token permissions required — four, not three
 
@@ -189,7 +227,8 @@ Then remove `scripts/vercel-build.mjs` and the BOM note above.
 
 ## Not done
 
-- **Push** — blocked on `GH_TOKEN`.
+- **CI result unreadable** — token lacks Actions read. CI is expected to have
+  run on the push; the dry run of every step passed locally.
 - **Vercel Git connection** — needs the dashboard step above.
 - **Live site still serves the pre-latency build.** The bypass, low-latency
   mode and click test are in the repo and on the sandbox preview, but the
